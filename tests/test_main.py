@@ -1,4 +1,4 @@
-from tripmate_ai.app import main
+from app import main
 
 
 def test_main(capsys, monkeypatch):

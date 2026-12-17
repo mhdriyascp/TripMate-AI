@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Create an installable Python project with uv, a notebook folder, and a smoke test.
+"""Create a script-based Python project with uv, a notebook folder, and a smoke test.
 
 With uv on PATH, run `python3 template.py --name trip-demo --python 3.12`
 to create a project in ./trip-demo. Omit --name to use the current directory.
 Setup stops if the destination already contains pyproject.toml or .venv.
 
-The example creates src/trip_demo/app.py, tests/test_main.py, and notebooks/.
-From the generated directory, run `uv run python -m trip_demo.app` to start
+The example creates app.py, tests/test_main.py, and notebooks/.
+From the generated directory, run `uv run app.py` to start
 the app or `uv run pytest` to run its test. For interactive notebooks,
 select the generated .venv as the kernel.
 
@@ -16,7 +16,6 @@ pytest and Ruff in the development dependency group.
 """
 
 import argparse
-import keyword
 import os
 import re
 import shlex
@@ -48,11 +47,9 @@ def main():
     if not shutil.which("uv"):
         parser.exit(1, "uv is required. Install it first (macOS: brew install uv).\n")
     root = Path(args.name or ".").resolve()
-    package = re.sub(r"[^a-z0-9]+", "_", root.name.lower()).strip("_")
-    if not package.isidentifier() or keyword.iskeyword(package):
-        parser.error(
-            "Choose a project folder name that produces a valid Python package name."
-        )
+    project_name = re.sub(r"[^a-z0-9]+", "-", root.name.lower()).strip("-")
+    if not project_name:
+        parser.error("Choose a project folder name containing a letter or digit.")
     root.mkdir(parents=True, exist_ok=True)
     if (root / "pyproject.toml").exists() or (root / ".venv").exists():
         parser.exit(1, "Existing project detected; refusing to modify it.\n")
@@ -97,11 +94,9 @@ def main():
     uv(
         "init",
         "--bare",
-        "--lib",
-        "--build-backend",
-        "hatch",
+        "--no-package",
         "--name",
-        package.replace("_", "-"),
+        project_name,
         "--author-from",
         "none",
         "--python",
@@ -120,9 +115,9 @@ def main():
     write(".env", env, private=True)
     write("notebooks/.gitkeep")
     write("tests/__init__.py")
-    write(f"src/{package}/__init__.py")
+    write("src/.gitkeep")
     write(
-        f"src/{package}/app.py",
+        "app.py",
         """import os
 
 from dotenv import load_dotenv
@@ -139,7 +134,7 @@ if __name__ == "__main__":
     )
     write(
         "tests/test_main.py",
-        f"""from {package}.app import main
+        """from app import main
 
 
 def test_main(capsys, monkeypatch):
@@ -148,7 +143,7 @@ def test_main(capsys, monkeypatch):
     assert capsys.readouterr().out.strip() == "Environment: testing"
 """,
     )
-    run_command = f"uv run python -m {package}.app"
+    run_command = "uv run app.py"
     write(
         "README.md",
         f"""# {root.name}
@@ -164,8 +159,7 @@ uv run ruff check .
 ```
 
 On a fresh clone, copy `sample.env` to `.env` to customize local settings.
-Keep reusable code in `src/{package}/` and experiments in `notebooks/`.
-Select the project's `.venv` as your notebook kernel to import `{package}`.
+Select the project's `.venv` as the kernel for notebooks in `notebooks/`.
 
 ## Dependencies
 

@@ -5,14 +5,13 @@
 ```bash
 uv sync
 source .venv/bin/activate
-uv run python -m tripmate_ai.app
+uv run app.py
 uv run pytest
 uv run ruff check .
 ```
 
 On a fresh clone, copy `sample.env` to `.env` to customize local settings.
-Keep reusable code in `src/tripmate_ai/` and experiments in `notebooks/`.
-Select the project's `.venv` as your notebook kernel to import `tripmate_ai`.
+Select the project's `.venv` as the kernel for notebooks in `notebooks/`.
 
 ## Dependencies
 

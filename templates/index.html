@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#133e36">
+  <title>Trip planner · TripMate AI</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#userInput">Skip to trip planner</a>
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="TripMate AI home"><span aria-hidden="true">✈</span> TripMate <small>AI</small></a>
+    <nav aria-label="Main"><a href="#planner">Trip planner</a><a href="#ideas">Trip ideas</a></nav>
+  </header>
+
+  <main class="app-container">
+    <section class="hero-section">
+      <div class="hero-copy">
+        <h1>Where to <em>next?</em></h1>
+        <p>Build a trip around your dates, your budget, and the places you want to see.</p>
+      </div>
+      <figure class="hero-photo">
+        <img src="/static/kyoto.jpg" width="1400" height="934" alt="A pagoda above the streets of Kyoto" fetchpriority="high">
+        <figcaption>Kyoto, Japan</figcaption>
+      </figure>
+    </section>
+
+    <section class="planner-card" id="planner">
+      <h2><label for="userInput">Plan your trip</label></h2>
+      <div class="input-area">
+        <textarea id="userInput" rows="2" placeholder="Try a week in Japan from India for under INR 2,00,000, including flights and hotels."></textarea>
+        <button id="sendBtn" onclick="sendMessage()">
+          <span id="btnText">Generate draft <span aria-hidden="true">↗</span></span>
+          <span id="btnLoader" class="loader hidden" aria-hidden="true"></span>
+        </button>
+      </div>
+      <p id="loadingStatus" class="sr-only" role="status"></p>
+    </section>
+
+    <section id="ideas" aria-labelledby="ideas-heading">
+      <div class="ideas-header">
+        <div><h2 id="ideas-heading">Trip ideas</h2>
+        <p>Select a route to customise your trip.</p></div>
+        <button type="button" class="flight-link" data-prompt="Give me all country flight info.">Explore global flights ↗</button>
+      </div>
+      {% set trips = [
+        ("Japan", "Kansai & Tokyo", "7 days", "City & culture", "Plan a 7-day trip from India to Kyoto and Tokyo under INR 2,00,000, including flights, hotels and sightseeing."),
+        ("Dubai", "Old town to skyline", "5 days", "City break", "Plan 5 days in Dubai from India with flights, hotels, a creek ferry ride and an evening in the desert."),
+        ("Thailand", "Bangkok & the coast", "7 days", "Beach & food", "Plan 7 days in Thailand from India with budget hotels, Bangkok street food, a beach stay in Krabi and transfer costs."),
+        ("Sri Lanka", "Tea country by rail", "6 days", "Scenic rail", "Plan 6 days in Sri Lanka from Kochi, with flights to Colombo, a Kandy to Ella train journey and small guesthouses."),
+        ("Vietnam", "Hanoi & Ninh Binh", "5 days", "Food & cycling", "Plan 5 days from Kolkata to Hanoi and Ninh Binh with vegetarian food stops, an easy cycling day and a midrange hotel."),
+        ("Nepal", "Kathmandu to Pokhara", "6 days", "Mountain walks", "Plan 6 days in Nepal from Delhi with a Kathmandu heritage walk, Pokhara lakeside and an easy guided day hike."),
+        ("Singapore", "Gardens & hawkers", "4 days", "Family trip", "Plan a 4-day Singapore trip from Chennai for two adults and a child with public transport, gardens and hawker centres."),
+        ("Kerala", "Kochi & Alappuzha", "4 days", "Backwaters", "Plan a relaxed 4-day Kerala trip from Bengaluru, with Fort Kochi, a backwater boat ride and a budget in INR.")
+      ] %}
+      <div class="trip-grid">
+        {% for country, route, duration, theme, prompt in trips %}
+        <button type="button" class="trip-card" data-prompt="{{ prompt }}">
+          <span class="ticket-top"><span>{{ country }}</span><span aria-hidden="true">↗</span></span>
+          <strong>{{ route }}</strong>
+          <span class="ticket-details"><span>{{ duration }}</span><span>{{ theme }}</span></span>
+        </button>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section id="workflowSection" class="workflow-section hidden">
+      <div class="workflow-header">
+        <div>
+          <span class="eyebrow">Supervisor Agent</span>
+          <h2>Execution Plan</h2>
+        </div>
+        <span id="guardrailBadge" class="guardrail-badge">Guardrail passed</span>
+      </div>
+      <p id="supervisorReasoning" class="supervisor-reasoning"></p>
+      <div id="agentChips" class="agent-chips"></div>
+    </section>
+
+    <section id="resultSection" class="result-section hidden">
+      <div class="result-header">
+        <div>
+          <h2 id="resultTitle">Your AI Travel Plan</h2>
+          <p id="threadInfo">Thread ID: -</p>
+        </div>
+        <div class="result-actions">
+          <button class="copy-btn" onclick="copyResult()">Copy</button>
+          <button class="download-btn" onclick="downloadPDF()">Download PDF</button>
+        </div>
+      </div>
+
+      <div id="pdfContent" class="pdf-content">
+        <h1 class="pdf-title">AI Travel Plan</h1>
+        <div id="resultBox" class="result-box"></div>
+      </div>
+    </section>
+
+    <section id="approvalSection" class="approval-section hidden">
+
+      <div class="approval-content">
+
+        <h2>Review the draft itinerary</h2>
+        <p id="approvalRequest">
+          Approve the draft or provide feedback before the final plan is generated.
+        </p>
+
+        <label class="feedback-label" for="approvalFeedback">Revision feedback</label>
+        <textarea
+          id="approvalFeedback"
+          class="feedback-input"
+          placeholder="Add revision feedback, for example: reduce the hotel cost and add one free day..."
+        ></textarea>
+
+        <div class="approval-actions">
+          <button id="approveBtn" class="approve-btn" onclick="submitApproval(true)">
+            Approve & Generate Final
+          </button>
+          <button id="reviseBtn" class="revise-btn" onclick="submitApproval(false)">
+            Revise Using Feedback
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section id="errorBox" class="error-box hidden" role="alert"></section>
+  </main>
+
+  <footer>
+    <a href="/" class="footer-brand">TripMate AI</a>
+    <a href="#planner">Back to planner ↑</a>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="/static/script.js"></script>
+</body>
+</html>
