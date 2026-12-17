@@ -1,0 +1,18 @@
+[project]
+name = "tripmate-ai"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "ipykernel==7.4.0",
+    "python-dotenv==1.2.4",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
