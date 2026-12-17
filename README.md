@@ -36,6 +36,28 @@ uv run app.py
 
 Open the [planner](http://127.0.0.1:8000/) or [interactive API docs](http://127.0.0.1:8000/docs). If you already run PostgreSQL elsewhere, set `DATABASE_URL` for that instance and start the app directly. To inspect the Compose database, run `docker compose up -d pgweb` and open [pgweb](http://127.0.0.1:8081/). The two database URLs above use different hosts because the app runs on your machine and pgweb runs inside Compose.
 
+## Application architecture
+
+```mermaid
+flowchart TD
+    Browser["TripMate planner in the browser"]
+    API["FastAPI · app.py"]
+    Graph["LangGraph travel workflow · backend.py"]
+    DB[("PostgreSQL checkpoints")]
+
+    Browser -->|"POST /api/travel with message and optional thread ID"| API
+    API -->|"Invoke workflow"| Graph
+    Graph -->|"Return research and final itinerary"| API
+    API -->|"JSON response with plan and thread ID"| Browser
+
+    Graph <-->|"Load and save state by thread ID"| DB
+    Graph -->|"Flight lookup"| Flights["Aviationstack"]
+    Graph -->|"Hotel search"| Hotels["Tavily"]
+    Graph -->|"Draft itinerary and compose final answer"| Model["Groq"]
+```
+
+FastAPI serves the planner at `/`. After a successful request, the browser displays the itinerary and saves the returned thread ID in local storage for the next request. The corresponding workflow state lives in PostgreSQL.
+
 ## How a trip is planned
 
 ```mermaid
