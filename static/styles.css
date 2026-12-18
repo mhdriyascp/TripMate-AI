@@ -90,6 +90,11 @@ textarea::placeholder { color: var(--quiet); }
 #threadInfo { overflow-wrap: anywhere; font-size: .85rem; }
 .pdf-content { padding: clamp(16px, 3vw, 32px); background: white; border: 1px solid var(--line); border-radius: 10px; }
 .pdf-title { display: none; }
+.pdf-content.pdf-exporting { border: 0; border-radius: 0; padding: 0; }
+.pdf-content.pdf-exporting .pdf-title { display: block; margin: 0 0 16px; color: var(--pine); font-family: var(--serif); }
+.pdf-content.pdf-exporting .result-box { overflow: visible; }
+.pdf-content.pdf-exporting .result-box :is(h1, h2, h3) { break-after: avoid; page-break-after: avoid; }
+.pdf-content.pdf-exporting .result-box :is(tr, pre, blockquote) { break-inside: avoid; page-break-inside: avoid; }
 .result-box { line-height: 1.7; overflow-x: auto; overflow-wrap: anywhere; }
 .result-box > :first-child { margin-top: 0; }
 .result-box :is(h1, h2, h3) { color: var(--pine); margin-block: 1em .4em; font-family: var(--serif); }
@@ -104,6 +109,8 @@ textarea::placeholder { color: var(--quiet); }
 .error-box { padding: 14px 18px; margin-top: 16px; border: 1px solid #c48b7c; border-radius: 8px; }
 .loader { display: inline-block; width: 18px; height: 18px; border: 2px solid #ffffff70; border-top-color: white; border-radius: 50%; animation: spin .85s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.review-loading { display: inline-flex; align-items: center; gap: 8px; color: var(--pine); }
+.review-loading .loader { border-color: transparent; border-top-color: currentColor; border-right-color: currentColor; }
 .hidden { display: none !important; }
 footer { margin-block: 40px 16px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--quiet); }
 footer .footer-brand { font: bold 1.15rem var(--serif); }

@@ -1,288 +1,157 @@
 # TripMate AI
 
-TripMate AI is a multi-agent travel planning web application built with **FastAPI**, **LangGraph**, and **PostgreSQL**. It turns a natural-language travel request into a structured, budget-aware, day-by-day itinerary complete with live flight-status lookups, hotel research, and estimated costs.
+TripMate AI turns a travel request into a draft itinerary you can review and revise. A FastAPI web app accepts the request, a LangGraph supervisor chooses the specialists it needs, and PostgreSQL saves the draft at the point where the traveller reviews it.
 
-Users can start from eight curated, editable trip ideas or write a custom prompt, then copy the generated plan or export it as a PDF.
+Choose one of **16 editable trip ideas** or write your own. For example, the UK card starts with eight days in London, York and Edinburgh by train. You can add a budget or change the departure city before generating a draft. Other starting points include a Dubai city break, Jumeirah and Hatta, and a three-capital Europe trip through Vienna, Prague and Berlin.
 
----
-
-## Features
-
-- **Multi-Agent Planning Pipeline**: Sequential LangGraph workflow orchestrating flight lookup, hotel research, itinerary drafting, and final response formatting.
-- **Live External Data**:
-  - **Aviationstack** for real-time flight status and route lookups (`tools/flight_tool.py`), with IATA airport/city/country resolution via `airportsdata` and `pycountry`.
-  - **Tavily** for up-to-date hotel and destination research (`tools/tavily_tool.py`).
-  - **Groq** (`openai/gpt-oss-120b` via `langchain-groq`) for itinerary synthesis and structured travel recommendations.
-- **Persistent Conversation State**: Thread-scoped workflow checkpointing backed by PostgreSQL (`langgraph-checkpoint-postgres` `PostgresSaver`) and browser `localStorage` thread tracking.
-- **Interactive Web UI**: FastAPI + Jinja2 frontend (`templates/index.html`) featuring eight pre-configured trip templates, Markdown rendering (`marked`), one-click copy, and PDF export (`html2pdf.js`).
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-| --- | --- |
-| **Web Framework** | FastAPI, Uvicorn, Jinja2 |
-| **Agent Orchestration** | LangGraph, LangChain Core |
-| **LLM Provider** | Groq (`openai/gpt-oss-120b`) |
-| **Search & Flight APIs** | Tavily Search API, Aviationstack API |
-| **Persistence** | PostgreSQL 16 (`pgvector/pgvector:pg16`), `psycopg`, `PostgresSaver` |
-| **Frontend** | HTML5, CSS3, Vanilla JS, `marked.min.js`, `html2pdf.bundle.min.js` |
-| **Tooling** | Python 3.12 (`3.12.12`), `uv`, `pytest`, `ruff`, Docker Compose |
-
----
-
-## Architecture
-
-### System Overview
-
-```mermaid
-flowchart TD
-    Browser["TripMate Planner (Browser)"]
-    API["FastAPI Server (app.py)"]
-    Graph["LangGraph Workflow (backend.py)"]
-    DB[("PostgreSQL (tripmate_db)")]
-
-    Browser -->|"POST /api/travel (message, optional thread_id)"| API
-    API -->|"Invoke run_travel_agent()"| Graph
-    Graph -->|"Return plan & thread_id"| API
-    API -->|"JSON response"| Browser
-
-    Graph <-->|"Load & save checkpoints by thread_id"| DB
-    Graph -->|"Flight lookup"| Flights["Aviationstack API"]
-    Graph -->|"Hotel search"| Hotels["Tavily API"]
-    Graph -->|"Draft & compose plan"| Model["Groq LLM"]
-```
-
-### LangGraph Workflow
+## How a request moves through the app
 
 ```mermaid
 flowchart LR
-    A[User Request] --> B
-    subgraph Workflow["LangGraph StateGraph"]
-        B["flight_agent"] --> C["hotel_agent"]
-        C --> D["itinerary_agent"]
-        D --> E["final_agent"]
-    end
-    Workflow <-->|"Checkpoints (thread_id)"| DB[("PostgreSQL")]
+    UI["Browser planner"] -->|Request or review| API["FastAPI · app.py"]
+    API --> G["LangGraph · backend.py"]
+    G <-->|Thread checkpoints| DB[(PostgreSQL)]
+    G --> L["Chat model · llm.py"]
+    G --> M["MCP client · mcp_client.py"]
+    M -->|Airport and airline lists| A["Aviationstack via uvx"]
+    M -->|Hotel search| T["Tavily over HTTP"]
+    M -->|Current weather and forecast| W["Local weather MCP server"]
+    W --> O["OpenWeather API"]
+    M -->|Extract destination| L
+    G -->|Draft, result or guardrail reason| API
+    API -->|JSON| UI
 ```
 
-1. **`flight_agent`**: Resolves origin/destination IATA codes from the prompt (falling back to `DEFAULT_ORIGIN_IATA`) and queries Aviationstack.
-2. **`hotel_agent`**: Queries Tavily for hotel options matching the user's request.
-3. **`itinerary_agent`**: Prompts Groq with the user query, flight data, and hotel results to draft a practical, budget-aware itinerary.
-4. **`final_agent`**: Formats the final response into six sections: *Trip Summary*, *Flight Information*, *Hotel Suggestions*, *Day-by-Day Itinerary*, *Estimated Budget*, and *Final Recommendations*.
+The browser sends the trip request to FastAPI. The graph carries the request, constraints and specialist results in a shared Python state object called `TravelState`. MCP (Model Context Protocol) gives the specialists a common way to call external tools. The itinerary agent reads the results collected for this request and drafts the plan.
 
----
+### How the supervisor chooses agents
 
-## Prerequisites
-
-- **Python**: `3.12.12` (pinned in `.python-version`, requires `>=3.12`)
-- **Package Manager**: [`uv`](https://docs.astral.sh/uv/)
-- **Database**: PostgreSQL 16+ (or Docker & Docker Compose)
-- **API Keys**:
-  - [Groq](https://console.groq.com/) (`GROQ_API_KEY`)
-  - [Tavily](https://tavily.com/) (`TAVILY_API_KEY`)
-  - [Aviationstack](https://aviationstack.com/) (`AVIATIONSTACK_API_KEY`)
-
----
-
-## Quick Start
-
-### 1. Clone and install dependencies
-
-```sh
-git clone <your-repo-url>
-cd tripmate-ai
-uv sync
+```mermaid
+flowchart TD
+    S["Supervisor checks the request"] -->|Blocked| B["Return guardrail reason and end"]
+    S -->|Allowed| P["Extract trip constraints and select agents"]
+    P --> N{"Next selected specialist?"}
+    N -->|Flight| F["Look up airports and airlines"]
+    N -->|Hotel| H["Search for accommodation"]
+    N -->|Weather| W["Request weather and forecast"]
+    N -->|Budget| C["Estimate costs and assess feasibility"]
+    F --> N
+    H --> N
+    W --> N
+    C --> N
+    N -->|Selection exhausted| I["Itinerary agent writes draft"]
+    I --> R["Human approval interrupts the graph"]
+    R -->|Approve or submit revision feedback| Z["Resume same thread at final agent"]
 ```
 
-### 2. Configure environment variables
+The supervisor extracts details such as origin, destination, duration, budget and preferences. Selected specialists run once each in **flight → hotel → weather → budget** order. A rail itinerary can skip the flight specialist entirely. Every allowed request reaches the itinerary agent, including requests that need no specialists. If the guardrail call or its JSON parsing fails, processing continues. If specialist selection fails, the supervisor selects the full sequence.
 
-Create a `.env` file in the project root (you can start from `sample.env`):
+| Specialist | What its result means |
+| --- | --- |
+| Flight | Aviationstack supplies airport and airline lists. The model uses them to suggest routes, typical durations and approximate fares. Ticket prices are estimates. |
+| Hotel | Tavily searches for hotels matching the request. On a search error, the graph asks for general accommodation guidance labelled as non-live. |
+| Weather | The model extracts a destination, then the local MCP server is asked for current conditions and the first five forecast entries. A tool error triggers seasonal-guidance fallback. See **Current implementation limits** below. |
+| Budget | The model combines the trip constraints with available specialist results to estimate spending, flag risks and suggest savings. |
 
-```sh
-cp sample.env .env
+### Why the draft has a thread ID
+
+LangGraph pauses at `interrupt()` and saves progress using `PostgresSaver`. The API returns the draft with `requires_approval: true`. The browser keeps the returned `thread_id` in local storage and sends it with the review. The backend resumes the saved run with `Command(resume=...)`, so a revision can use the existing research. The final agent is designed to polish an approved draft or incorporate feedback in one pass. The UI displays the supervisor’s selections and supports copying the displayed plan or exporting it to PDF.
+
+## Run locally
+
+1. Install Python 3.12 (the project pins 3.12.12), `uv`, and PostgreSQL or Docker Compose. From the project root, run `uv sync`. For a new checkout, copy `sample.env` to `.env`.
+2. Add the settings below to `.env`. Both application callers currently select OpenRouter explicitly. Tool keys are used when their specialists run. The Aviationstack subprocess also needs `uvx` on the application’s PATH.
+
+   ```dotenv
+   OPENROUTER_API_KEY=your-openrouter-key
+   TAVILY_API_KEY=your-tavily-key
+   AVIATIONSTACK_API_KEY=your-aviationstack-key
+   OPENWEATHER_API_KEY=your-openweather-key
+
+   POSTGRES_DB=tripmate_db
+   POSTGRES_USER=tripmate
+   POSTGRES_PASSWORD=replace-with-local-password
+   DATABASE_URL=postgresql://tripmate:replace-with-local-password@127.0.0.1:5432/tripmate_db
+   PGADMIN_PASSWORD=replace-with-pgadmin-password
+   ```
+
+3. For the supplied Compose setup, create its external volume and start PostgreSQL. Compose also requires `PGADMIN_PASSWORD` during configuration. If using an existing database, set `DATABASE_URL` to that instance and skip these commands. The database user needs permission to create checkpoint tables.
+
+   ```sh
+   docker volume create crm_postgres_data
+   docker compose up -d --wait postgres
+   ```
+
+4. Run `uv run app.py`. PostgreSQL must be reachable at startup because the backend opens the connection and sets up the checkpointer during import. Open the [planner](http://127.0.0.1:8000/) or [interactive API docs](http://127.0.0.1:8000/docs).
+
+For a managed database, include the required `sslmode` in the connection URL. The backend appends `sslmode=disable` when it is omitted. Percent-encode reserved characters in URL passwords. Compose also offers pgAdmin on port 5050 and pgweb on port 8081. Set `PGWEB_DATABASE_URL` with host `postgres` to use pgweb inside Compose.
+
+## Chat and embedding models
+
+The module-level `llm` in both `backend.py` and `mcp_client.py` currently uses this selection. It requires `OPENROUTER_API_KEY`.
+
+```python
+llm = get_llm("openrouter", "nvidia/nemotron-3.5-super-vl:free")
 ```
 
-Add the required API keys and PostgreSQL settings to `.env`:
+To use environment-based selection, change **both** assignments to `llm = get_llm()` and restart the app. The factory reads `LLM_PROVIDER` (default `ollama`), then selects the model from `LLM_MODEL`, the provider-specific setting, or the first entry in that provider’s `MODELS` list, in that order. Explicit arguments take priority.
 
-```dotenv
-# External API Keys
-GROQ_API_KEY=your-groq-key
-TAVILY_API_KEY=your-tavily-key
-AVIATIONSTACK_API_KEY=your-aviationstack-key
-
-# Flight Search Default
-DEFAULT_ORIGIN_IATA=DEL
-
-# PostgreSQL Configuration
-POSTGRES_DB=tripmate_db
-POSTGRES_USER=tripmate
-POSTGRES_PASSWORD=replace-with-your-password
-DATABASE_URL=postgresql://tripmate:replace-with-your-password@127.0.0.1:5432/tripmate_db
-
-# Optional: Docker Compose pgweb / pgAdmin
-PGWEB_DATABASE_URL=postgresql://tripmate:replace-with-your-password@postgres:5432/tripmate_db?sslmode=disable
-PGADMIN_EMAIL=admin@local.dev
-PGADMIN_PASSWORD=replace-with-pgadmin-password
-```
-
-> **Note:** If your `POSTGRES_PASSWORD` contains reserved URL characters (such as `@`, `:`, `/`, `#`, `%`), percent-encode them inside `DATABASE_URL` and `PGWEB_DATABASE_URL` while keeping the raw password in `POSTGRES_PASSWORD`.
->
-> `backend.py` automatically appends `sslmode=disable` to `DATABASE_URL` if `sslmode=` is not already specified. For managed cloud PostgreSQL instances requiring TLS, include `?sslmode=require` explicitly in `DATABASE_URL`.
-
-### 3. Start PostgreSQL
-
-If you are using the included `docker-compose.yml`, create the external volume on first setup and start the `postgres` service:
-
-```sh
-docker volume create crm_postgres_data
-docker compose up -d --wait postgres
-```
-
-*(Optional)* Start `pgweb` (`http://127.0.0.1:8081/`) or `pgadmin` (`http://127.0.0.1:5050/`) to inspect the database:
-
-```sh
-docker compose up -d pgweb
-```
-
-If you already run PostgreSQL locally or remotely, point `DATABASE_URL` to your instance (ensuring the user has permission to create LangGraph checkpoint tables) and skip the Docker step.
-
-### 4. Run the application
-
-```sh
-uv run app.py
-```
-
-The server starts on `http://127.0.0.1:8000` with hot reload enabled:
-
-- **Web Planner**: [http://127.0.0.1:8000/](http://127.0.0.1:8000/)
-- **Interactive API Docs (Swagger UI)**: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-
----
-
-## Environment Variables Reference
-
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `GROQ_API_KEY` | Yes | — | API key for Groq LLM inference |
-| `TAVILY_API_KEY` | Yes | — | API key for Tavily web/hotel search |
-| `AVIATIONSTACK_API_KEY` | Yes | — | API key for Aviationstack flight lookup |
-| `DATABASE_URL` | Yes | — | PostgreSQL connection string for LangGraph checkpoints |
-| `DEFAULT_ORIGIN_IATA` | No | `IN` | Fallback origin IATA/country code when omitted in prompt (e.g., `DEL`) |
-| `POSTGRES_DB` | Compose | `tripmate_db` | Database name for Docker Compose PostgreSQL |
-| `POSTGRES_USER` | Compose | `dev_user` | Database user for Docker Compose PostgreSQL |
-| `POSTGRES_PASSWORD` | Compose | — | Database password for Docker Compose PostgreSQL |
-| `POSTGRES_PORT` | No | `5432` | Host port mapped to PostgreSQL container |
-| `PGWEB_DATABASE_URL` | Optional | — | Connection URL used by the `pgweb` container (`@postgres:5432/...`) |
-| `PGWEB_PORT` | No | `8081` | Host port for `pgweb` |
-| `PGADMIN_EMAIL` | Optional | `admin@local.dev` | Default login email for `pgadmin` |
-| `PGADMIN_PASSWORD` | Optional | — | Required if starting the `pgadmin` service |
-| `PGADMIN_PORT` | No | `5050` | Host port for `pgadmin` |
-
----
-
-## API Reference
-
-| Method | Endpoint | Description |
+| Provider | Provider-specific model setting | Connection |
 | --- | --- | --- |
-| `GET` | `/` | Serves the TripMate AI web planner |
-| `GET` | `/health` | Lightweight liveness check (`{"status": "ok", ...}`) |
-| `POST` | `/api/travel` | Runs the LangGraph travel workflow and returns the plan |
-| `GET` | `/favicon.ico` | Returns `{}` to avoid 404 browser console logs |
+| Ollama | `OLLAMA_MODEL` | `OLLAMA_BASE_URL`, default `http://localhost:11434`. Start Ollama and run `ollama pull qwen3:1.7b` for the default chat model. |
+| OpenRouter | `OPENROUTER_MODEL` | `OPENROUTER_API_KEY` |
+| Groq | `GROQ_MODEL` | `GROQ_API_KEY` |
+| Gemini | `GEMINI_MODEL` | `GOOGLE_API_KEY` |
 
-### `POST /api/travel`
+`get_embeddings()` uses the separate Ollama `EMBEDDING_MODELS` catalogue. Set `OLLAMA_EMBED_MODEL` to choose an installed embedding model (default `nomic-embed-text:latest`). The planner currently uses PostgreSQL for workflow checkpoints. Embedding generation is available separately to Python callers through `embed_query()` and `embed_documents()`.
 
-**Request Body:**
+## API walkthrough
 
-```json
-{
-  "message": "Plan four days in Kerala from Bengaluru with a budget in INR.",
-  "thread_id": "optional-existing-thread-id"
-}
-```
+| Method and path | Purpose |
+| --- | --- |
+| `GET /` | Open the planner. |
+| `GET /health` | Read the app’s liveness response and declared workflow features. |
+| `POST /api/travel` | Start a request with `message` and an optional `thread_id`. |
+| `POST /api/travel/approve` | Resume a draft using its `thread_id`, an `approved` boolean and optional `feedback`. |
 
-**Example Request:**
+Start a draft with a prompt that specifies the route and an actionable constraint.
 
 ```sh
 curl -sS http://127.0.0.1:8000/api/travel \
   -H 'Content-Type: application/json' \
-  -d '{"message":"Plan four days in Kerala from Bengaluru with a budget in INR."}'
+  -d '{"message":"Plan eight days in London, York and Edinburgh by train from Delhi. Estimate costs in INR."}'
 ```
 
-**Success Response (`200 OK`):**
+Check `guardrail_allowed` and `requires_approval` in the response. A blocked request returns its explanation in `answer`. A paused run includes the draft in `itinerary`, the routing decision in `selected_agents` and `supervisor_reasoning`, and available research in `flight_results`, `hotel_results`, `weather_results` and `budget_results`.
 
-```json
-{
-  "success": true,
-  "thread_id": "user_...",
-  "answer": "...",
-  "flight_results": "...",
-  "hotel_results": "...",
-  "itinerary": "...",
-  "llm_calls": 4
-}
-```
-
-**Error Responses:**
-- `400 Bad Request`: Empty `message` string.
-- `500 Internal Server Error`: Unhandled workflow or external API failure (`{"success": false, "error": "..."}`).
-
----
-
-## Project Structure
-
-```text
-tripmate-ai/
-├── app.py                   # FastAPI application, routes, and Uvicorn entry point
-├── backend.py               # LangGraph StateGraph, agent nodes, and PostgresSaver setup
-├── docker-compose.yml       # PostgreSQL 16 (pgvector), pgAdmin 4, and pgweb services
-├── pyproject.toml           # Project metadata, dependencies, and dev tools
-├── uv.lock                  # Locked dependency versions
-├── sample.env               # Sample environment configuration
-├── templates/
-│   └── index.html           # Main Jinja2 planner UI
-├── static/
-│   ├── script.js            # Frontend API calls, Markdown rendering, and PDF export
-│   ├── styles.css           # Application styling
-│   └── kyoto.jpg            # Hero section image
-├── tools/
-│   ├── flight_tool.py       # Aviationstack flight lookup and IATA resolution
-│   └── tavily_tool.py       # Tavily search wrapper
-├── tests/
-│   ├── test_tavily_tool.py  # Live Tavily search integration test
-│   └── test_main.py         # Legacy starter test (references removed app.main)
-├── notebooks/               # Experimental notebooks
-└── LICENSE                  # GNU General Public License v3.0
-```
-
----
-
-## Testing & Code Quality
-
-Run the Tavily integration test (requires a valid `TAVILY_API_KEY` and network access):
+To request a revision, substitute the returned thread ID below. The final agent uses the feedback to produce the revised answer. To accept the draft, the API also accepts `"approved": true` with empty feedback; see the current approval issue below.
 
 ```sh
-uv run pytest tests/test_tavily_tool.py -v
+curl -sS http://127.0.0.1:8000/api/travel/approve \
+  -H 'Content-Type: application/json' \
+  -d '{"thread_id":"REPLACE_WITH_RETURNED_THREAD_ID","approved":false,"feedback":"Keep two nights in York and include hotels near the station."}'
 ```
 
-> **Note:** `tests/test_main.py` is a legacy starter test that imports `app.main`, which is not exposed by the current FastAPI application in `app.py`. Running `pytest` without specifying a file will fail collection on `tests/test_main.py`.
+An empty trip message or a revision without feedback returns HTTP 400. Invalid request shapes return 422. Unhandled workflow errors return 500.
 
-Run linting with Ruff:
+## Where to read the code
 
-```sh
-uv run ruff check .
-```
+| File | What to look for |
+| --- | --- |
+| [app.py](app.py) | FastAPI request models, planner page, draft and review endpoints. |
+| [backend.py](backend.py) | `TravelState`, supervisor, specialist prompts, conditional edges, checkpoint setup and resume logic. |
+| [llm.py](llm.py) | Chat catalogues, cached client factory and separate embedding configuration. |
+| [mcp_client.py](mcp_client.py) | Per-server tool discovery, destination extraction and calls to Aviationstack, Tavily and weather tools. |
+| [custom_weather_mcp_server.py](custom_weather_mcp_server.py) | Local MCP tools that query OpenWeather in metric units. |
+| [templates/index.html](templates/index.html) and [static/script.js](static/script.js) | Trip cards, prompt selection, review controls, thread tracking, Markdown rendering and PDF export. |
+| [docker-compose.yml](docker-compose.yml) | PostgreSQL 16 with pgvector, external data volume and optional database administration tools. |
 
----
+## Current implementation limits
 
-## Known Limitations
-
-- **Flight Pricing**: Aviationstack provides flight schedule/status data rather than live ticket fares; the final plan notes when ticket prices are unavailable.
-- **Draft Approval Controls**: `templates/index.html` includes UI elements for reviewing/revising a draft itinerary, which require a backend approval endpoint that is not yet implemented in `app.py`.
-
----
+- **Accepting a draft.** In `final_agent`, `final_prompt` is assigned only in the revision branch. An approval with `approved: true` reaches an unassigned variable and can return HTTP 500. A revision with feedback follows the branch that builds the prompt.
+- **Live weather.** The MCP client requests `get_current_weather`, while the local server registers `get_current_wether`. Exact-name lookup fails before the forecast call, so the weather agent uses its fallback.
+- **Automated checks.** The existing tests import `app.main` and `tools.tavily_tool`, both absent from the current application. Full pytest collection is therefore blocked. For a local lint check, run `uv run ruff check .`.
 
 ## License
 
-This project is licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for details.
+TripMate AI is distributed under the [GNU General Public License v3.0](LICENSE).

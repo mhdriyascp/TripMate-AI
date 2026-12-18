@@ -1,18 +1,7 @@
-from backend import run_travel_agent
-from tools.flight_tool import search_flights
-from tools.tavily_tool import tavily_search
+import asyncio
 
-# query = "Best hotels In India !"
+from mcp_client import get_all_tools, tavily_mcp_search
 
-# results = tavily_search(query)
-
-# print(results)
-
-user_input = "plan a 7 days dubai trips from india"
-response = run_travel_agent(
-    user_input=user_input,
-    thread_id = "test_user"
-)
-
-print("\nFINAL RESPONSE:\n")
-print(response["answer"])
+if __name__ == "__main__":
+    query ="5 days trvel plan to dubai fromm india"
+    asyncio.run(get_all_tools())

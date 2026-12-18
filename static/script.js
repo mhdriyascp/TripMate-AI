@@ -31,9 +31,15 @@ function setLoading(isLoading, mode = "draft") {
   approveBtn.disabled = isLoading;
   reviseBtn.disabled = isLoading;
 
-  document.getElementById("loadingStatus").textContent = isLoading
-    ? (mode === "draft" ? "Preparing your draft…" : "Updating your itinerary…")
-    : "";
+  const approving = isLoading && mode === "approve";
+  const revising = isLoading && mode === "revise";
+  document.getElementById("reviseLabel").classList.toggle("hidden", revising);
+  document.getElementById("reviseLoading").classList.toggle("hidden", !revising);
+  const status = !isLoading ? "" : mode === "draft" ? "Preparing your draft…"
+    : mode === "approve" ? "Generating final itinerary…" : "Revising your itinerary…";
+  document.getElementById("reviewLoading").classList.toggle("hidden", !approving);
+  document.getElementById("reviewLoadingText").textContent = approving ? status : "";
+  document.getElementById("loadingStatus").textContent = status;
   sendBtn.setAttribute("aria-label", isLoading && mode === "draft" ? "Generating draft" : "Generate draft");
 
   if (isLoading && mode === "draft") {
@@ -199,7 +205,7 @@ async function submitApproval(approved) {
     return;
   }
 
-  setLoading(true, "approval");
+  setLoading(true, approved ? "approve" : "revise");
 
   try {
     const response = await fetch("/api/travel/approve", {
@@ -226,7 +232,7 @@ async function submitApproval(approved) {
   } catch (error) {
     showError(error.message);
   } finally {
-    setLoading(false, "approval");
+    setLoading(false);
   }
 }
 
@@ -261,13 +267,19 @@ function downloadPDF() {
     return;
   }
 
+  if (typeof html2pdf === "undefined") {
+    showError("PDF generator failed to load. Please refresh and try again.");
+    return;
+  }
+
   const downloadBtn = document.querySelector(".download-btn");
   const oldText = downloadBtn.textContent;
   downloadBtn.textContent = "Preparing PDF...";
   downloadBtn.disabled = true;
+  pdfContent.classList.add("pdf-exporting");
 
   const options = {
-    margin: 0.5,
+    margin: [0.5, 0.5, 0.5, 0.5],
     filename: "ai-travel-plan.pdf",
     image: {
       type: "jpeg",
@@ -276,7 +288,8 @@ function downloadPDF() {
     html2canvas: {
       scale: 2,
       useCORS: true,
-      backgroundColor: "#ffffff"
+      backgroundColor: "#ffffff",
+      scrollY: 0
     },
     jsPDF: {
       unit: "in",
@@ -284,7 +297,8 @@ function downloadPDF() {
       orientation: "portrait"
     },
     pagebreak: {
-      mode: ["avoid-all", "css", "legacy"]
+      mode: ["css", "legacy"],
+      avoid: ["tr", "h1", "h2", "h3", "blockquote", "pre"]
     }
   };
 
@@ -292,14 +306,13 @@ function downloadPDF() {
     .set(options)
     .from(pdfContent)
     .save()
-    .then(() => {
-      downloadBtn.textContent = oldText;
-      downloadBtn.disabled = false;
-    })
     .catch(() => {
+      showError("Could not download PDF.");
+    })
+    .finally(() => {
+      pdfContent.classList.remove("pdf-exporting");
       downloadBtn.textContent = oldText;
       downloadBtn.disabled = false;
-      showError("Could not download PDF.");
     });
 }
 

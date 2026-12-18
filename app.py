@@ -1,5 +1,6 @@
 """FastAPI web application, API routes, and local Uvicorn entry point."""
 
+import asyncio
 import traceback
 from pathlib import Path
 
@@ -8,9 +9,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from backend import run_travel_agent
+from backend import resume_travel_agent, run_travel_agent
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -32,28 +33,28 @@ templates = Jinja2Templates(
     directory=str(BASE_DIR / "templates")
 )
 
-
-
 class TravelRequest(BaseModel):
-    """Request body accepted by the travel-planning endpoint."""
-
     message: str
     thread_id: str | None = None
 
 
+class ApprovalRequest(BaseModel):
+    thread_id: str = Field(min_length=1)
+    approved: bool
+    feedback: str = ""
+
+
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request):
-    """Render the Tripnexus planner page."""
     return templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={}
+        context={},
     )
 
 
 @app.post("/api/travel")
 async def travel_planner(request_data: TravelRequest):
-    """Validate a trip request, invoke the graph, adrynd return its result fields."""
     try:
         user_message = request_data.message.strip()
 
@@ -62,53 +63,89 @@ async def travel_planner(request_data: TravelRequest):
                 status_code=400,
                 content={
                     "success": False,
-                    "error": "Message cannot be empty."
-                }
+                    "error": "Message cannot be empty.",
+                },
             )
 
         result = run_travel_agent(
             user_input=user_message,
-            thread_id=request_data.thread_id
+            thread_id=request_data.thread_id,
         )
 
         return JSONResponse(
             content={
                 "success": True,
-                "thread_id": result["thread_id"],
-                "answer": result["answer"],
-                "flight_results": result["flight_results"],
-                "hotel_results": result["hotel_results"],
-                "itinerary": result["itinerary"],
-                "llm_calls": result["llm_calls"],
+                **result,
             }
         )
 
-    except Exception as e:
-        print("ERROR:", e)
+    except Exception as exc:
+        print("ERROR:", exc)
         traceback.print_exc()
 
         return JSONResponse(
             status_code=500,
             content={
                 "success": False,
-                "error": str(e)
+                "error": str(exc),
+            },
+        )
+
+
+@app.post("/api/travel/approve")
+async def approve_travel_plan(request_data: ApprovalRequest):
+    try:
+        if not request_data.approved and not request_data.feedback.strip():
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "success": False,
+                    "error": "Please provide revision feedback when rejecting the draft.",
+                },
+            )
+
+        result = resume_travel_agent(
+            thread_id=request_data.thread_id,
+            approved=request_data.approved,
+            feedback=request_data.feedback,
+        )
+
+        return JSONResponse(
+            content={
+                "success": True,
+                **result,
             }
         )
 
+    except Exception as exc:
+        print("APPROVAL ERROR:", exc)
+        traceback.print_exc()
+
+        return JSONResponse(
+            status_code=500,
+            content={
+                "success": False,
+                "error": str(exc),
+            },
+        )
+
+
 @app.get("/health")
 async def health_check():
-    """Return a lightweight liveness response for local and container checks."""
     return {
         "status": "ok",
-        "message": "AI Travel Planner API is running"
+        "message": "TripMate AI API is running",
+        "features": [
+            "supervisor_agent",
+            "input_guardrail",
+            "human_in_the_loop",
+        ],
     }
 
 
 @app.get("/favicon.ico")
 async def favicon():
-    """Return an empty favicon response so browsers do not log a missing route."""
     return JSONResponse(content={})
-
 
 
 if __name__ == "__main__":
@@ -116,5 +153,5 @@ if __name__ == "__main__":
         "app:app",
         host="127.0.0.1",
         port=8000,
-        reload=True
+        reload=True,
     )

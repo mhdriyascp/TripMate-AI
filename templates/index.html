@@ -52,7 +52,15 @@
         ("Vietnam", "Hanoi & Ninh Binh", "5 days", "Food & cycling", "Plan 5 days from Kolkata to Hanoi and Ninh Binh with vegetarian food stops, an easy cycling day and a midrange hotel."),
         ("Nepal", "Kathmandu to Pokhara", "6 days", "Mountain walks", "Plan 6 days in Nepal from Delhi with a Kathmandu heritage walk, Pokhara lakeside and an easy guided day hike."),
         ("Singapore", "Gardens & hawkers", "4 days", "Family trip", "Plan a 4-day Singapore trip from Chennai for two adults and a child with public transport, gardens and hawker centres."),
-        ("Kerala", "Kochi & Alappuzha", "4 days", "Backwaters", "Plan a relaxed 4-day Kerala trip from Bengaluru, with Fort Kochi, a backwater boat ride and a budget in INR.")
+        ("Kerala", "Kochi & Alappuzha", "4 days", "Backwaters", "Plan a relaxed 4-day Kerala trip from Bengaluru, with Fort Kochi, a backwater boat ride and a budget in INR."),
+        ("Rajasthan", "Jaipur & Jodhpur", "6 days", "Forts & crafts", "Plan 6 days from Delhi to Jaipur and Jodhpur by train for two friends. Include a block-printing workshop, time to explore each fort and a budget in INR."),
+        ("Karnataka", "Hampi by sleeper train", "3 days", "Ruins & rivers", "Plan a 3-day Hampi break from Bengaluru using overnight trains via Hosapete. Group the ruins by location and leave one afternoon free by the river."),
+        ("Malaysia", "George Town & Penang Hill", "4 days", "Food & heritage", "Plan 4 days in Penang from Chennai for a solo traveller. Include a George Town food walk, a morning on Penang Hill and places to stay near public transport."),
+        ("Portugal", "Lisbon to Porto", "8 days", "Coastal rail", "Plan 8 days from Mumbai to Lisbon and Porto for two adults. Include a day trip to the coast, compare train fares and suggest a return flight from Porto."),
+        ("Dubai", "Jumeirah & Hatta", "4 days", "Beach & mountains", "Plan 4 days in Dubai from Mumbai for two adults. Start with a beach morning in Jumeirah, then spend a night in Hatta. Compare car hire with a guided transfer and estimate costs in INR."),
+        ("UK", "London, York & Edinburgh", "8 days", "Historic rail trip", "Plan 8 days in the UK from Delhi, arriving in London and flying home from Edinburgh. Travel by train with two nights in York, and include a museum day and hotels near the stations."),
+        ("Europe", "Vienna, Prague & Berlin", "10 days", "Three capitals", "Plan a 10-day Europe trip from Bengaluru for two friends. Fly into Vienna, take trains to Prague and Berlin, and fly home from Berlin. Include a concert in Vienna and a per-person budget in INR."),
+        ("Italy", "Rome to Florence", "6 days", "Art & food", "Plan 6 days in Italy from Mumbai, travelling from Rome to Florence by train. Include a morning at the Uffizi, a food market in each city and a budget in INR for two.")
       ] %}
       <div class="trip-grid">
         {% for country, route, duration, theme, prompt in trips %}
@@ -116,8 +124,16 @@
             Approve & Generate Final
           </button>
           <button id="reviseBtn" class="revise-btn" onclick="submitApproval(false)">
-            Revise Using Feedback
+            <span id="reviseLabel">Revise Using Feedback</span>
+            <span id="reviseLoading" class="review-loading hidden">
+              <span class="loader" aria-hidden="true"></span>
+              Revising…
+            </span>
           </button>
+          <span id="reviewLoading" class="review-loading hidden">
+            <span class="loader" aria-hidden="true"></span>
+            <span id="reviewLoadingText"></span>
+          </span>
         </div>
       </div>
     </section>
