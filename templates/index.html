@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#133e36">
   <title>Trip planner · TripMate AI</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=review3">
 </head>
 <body>
   <a class="skip-link" href="#userInput">Skip to trip planner</a>
@@ -120,20 +120,14 @@
         ></textarea>
 
         <div class="approval-actions">
-          <button id="approveBtn" class="approve-btn" onclick="submitApproval(true)">
-            Approve & Generate Final
+          <button type="button" id="approveBtn" class="approve-btn" onclick="submitApproval(true)">
+            <span class="review-label">Approve &amp; Generate Final</span>
+            <span class="review-loading hidden"><span class="loader" aria-hidden="true"></span>Finalizing…</span>
           </button>
-          <button id="reviseBtn" class="revise-btn" onclick="submitApproval(false)">
-            <span id="reviseLabel">Revise Using Feedback</span>
-            <span id="reviseLoading" class="review-loading hidden">
-              <span class="loader" aria-hidden="true"></span>
-              Revising…
-            </span>
+          <button type="button" id="reviseBtn" class="revise-btn" onclick="submitApproval(false)">
+            <span class="review-label">Revise Using Feedback</span>
+            <span class="review-loading hidden"><span class="loader" aria-hidden="true"></span>Revising…</span>
           </button>
-          <span id="reviewLoading" class="review-loading hidden">
-            <span class="loader" aria-hidden="true"></span>
-            <span id="reviewLoadingText"></span>
-          </span>
         </div>
       </div>
     </section>
@@ -148,6 +142,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-  <script src="/static/script.js"></script>
+  <script src="/static/script.js?v=review3"></script>
 </body>
 </html>

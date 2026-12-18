@@ -33,12 +33,15 @@ function setLoading(isLoading, mode = "draft") {
 
   const approving = isLoading && mode === "approve";
   const revising = isLoading && mode === "revise";
-  document.getElementById("reviseLabel").classList.toggle("hidden", revising);
-  document.getElementById("reviseLoading").classList.toggle("hidden", !revising);
+  approveBtn.setAttribute("aria-busy", String(approving));
+  reviseBtn.setAttribute("aria-busy", String(revising));
+  approveBtn.querySelector(".review-label").classList.toggle("hidden", approving);
+  approveBtn.querySelector(".review-loading").classList.toggle("hidden", !approving);
+  reviseBtn.querySelector(".review-label").classList.toggle("hidden", revising);
+  reviseBtn.querySelector(".review-loading").classList.toggle("hidden", !revising);
+
   const status = !isLoading ? "" : mode === "draft" ? "Preparing your draft…"
     : mode === "approve" ? "Generating final itinerary…" : "Revising your itinerary…";
-  document.getElementById("reviewLoading").classList.toggle("hidden", !approving);
-  document.getElementById("reviewLoadingText").textContent = approving ? status : "";
   document.getElementById("loadingStatus").textContent = status;
   sendBtn.setAttribute("aria-label", isLoading && mode === "draft" ? "Generating draft" : "Generate draft");
 
